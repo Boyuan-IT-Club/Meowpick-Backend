@@ -184,9 +184,11 @@ make license-check
 
 ### CI 与发布
 
-Pull Request 和推送到 `main` 时，[Go and Docker CI](.github/workflows/go-ci.yml) 会按 `go.mod` 选择 Go 版本，运行无缓存测试、`go vet ./...`、`go build ./...`，并构建 Docker 镜像验证 Dockerfile；该检查不会发布镜像。单独的 [License headers](.github/workflows/license-check.yml) 工作流会检查许可证。
+**日常 PR 一律提交到 `dev`**，包括业务代码、文档、CI 工作流和部署脚本。请从最新的 `origin/dev` 创建工作分支，提交 PR 时显式选择 `dev`。只有从已验收提交创建的 `release/vX.Y.Z` 分支可以向 `main` 提交发布 PR。具体步骤见[后端发布指南](docs/release.md)。
 
-[Docker Build and Push](.github/workflows/docker.yaml) 是独立的发布工作流：符合其路径过滤条件的 `main` 推送会构建并推送镜像，然后执行远程更新；也可以手动触发。提交前请同时检查代码 CI 和发布工作流的结果。
+[Go and Docker CI](.github/workflows/go-ci.yml) 在 PR 及推送到 `dev`、`main` 时运行测试、静态检查和构建验证。[License headers](.github/workflows/license-check.yml) 单独检查许可证。
+
+合入 `dev` 后，[Development](.github/workflows/dev-deploy.yml) 构建镜像并推送到 Docker Hub，经审批后部署到京东云测试环境。[Release](.github/workflows/release.yml) 校验发布 PR。合并后的镜像发布有[触发条件限制](docs/release.md#正式发布)，管理员应核对版本标签和摘要后再手动升级 Kubernetes。
 
 首次执行生成命令前安装对应 CLI：
 
