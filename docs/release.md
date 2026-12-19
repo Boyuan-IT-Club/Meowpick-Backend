@@ -18,13 +18,13 @@ git push -u origin HEAD
 gh pr create --base dev
 ```
 
-例如，优化京东云镜像传输时，应在 `dev` 的 [dev-deploy.yml](../.github/workflows/dev-deploy.yml) 和 [deploy-dev.sh](../scripts/deploy-dev.sh) 上修改。即使改用 SSH 直传，也要保留 Docker Hub 镜像、部署审批和摘要校验，确保生产发布使用测试环境验收过的同一份镜像。
-
 ## 开发环境部署与验收
 
 1. 合入 `dev` 后，Development 构建镜像并推送 `boyuanclub/meowpick-backend:dev-<完整提交号>`。
 2. 审批人核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
-3. 京东云通过 Compose 覆盖文件固定镜像摘要。部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
+3. 审批通过后，[Development](../.github/workflows/dev-deploy.yml) 在 GitHub Runner 上按构建摘要从 Docker Hub 导出 OCI 镜像，经 SSH 管道传给京东云的 `docker load`。服务器使用 Docker 的 containerd 镜像存储，需保留完整索引摘要。
+4. [部署脚本](../scripts/deploy-dev.sh) 校验本地标签和摘要，Compose 覆盖文件固定摘要并禁止拉取。只更新后端容器，运行镜像与构建摘要一致后才记录部署凭据。
+5. 部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
 
 ## 正式发布
 
