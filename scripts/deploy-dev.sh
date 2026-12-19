@@ -16,6 +16,11 @@
 set -euo pipefail
 ref=${1:?Expected image digest}
 [[ "$ref" =~ ^boyuanclub/meowpick-backend@sha256:[0-9a-f]{64}$ ]] || exit 1
+digest=${ref##*@}
+tag="${ref%@*}:jd-${digest#sha256:}"
+# Reject missing or re-encoded images before touching the running stack.
+[[ "$(docker image inspect -f '{{.Id}}' "$tag")" == "$digest" ]]
+[[ "$(docker image inspect -f '{{.Id}}' "$ref")" == "$digest" ]]
 cd ~/repos/test/meowpick
 service=test-meowpick-backend
 override=docker-compose.override.yml
@@ -25,11 +30,10 @@ if [[ -e "$override" ]] && ! grep -qx '# Managed by Meowpick development workflo
 fi
 candidate=$(mktemp .deployment.XXXXXX)
 trap 'rm -f "$candidate"' EXIT
-printf '# Managed by Meowpick development workflow\nservices:\n  %s:\n    image: %s\n' "$service" "$ref" > "$candidate"
+printf '# Managed by Meowpick development workflow\nservices:\n  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$ref" > "$candidate"
 docker compose -p test-meowpick -f docker-compose.yml -f "$candidate" config --images | grep -Fx "$ref"
 mv "$candidate" "$override"
 compose=(docker compose -p test-meowpick -f docker-compose.yml -f "$override")
-"${compose[@]}" config --images | grep -Fx "$ref"
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 90 "$service"
+"${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 90 "$service"
 container=$("${compose[@]}" ps -q "$service")
-[[ "$(docker inspect -f '{{.Image}}' "$container")" == "$(docker image inspect -f '{{.Id}}' "$ref")" ]] || exit 1
+[[ "$(docker inspect -f '{{.Image}}' "$container")" == "$digest" ]]
