@@ -31,13 +31,15 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    env:
+      MODEL: ecnu-max
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      report: ${{ steps.codex.outputs.final-message }}
-    steps:
+      report: ${{ steps.validate.outputs.report }}
+    steps: &review_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -45,11 +47,13 @@ jobs:
           persist-credentials: false
 
       - id: codex
+        timeout-minutes: 8
+        continue-on-error: true
         uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
         with:
           openai-api-key: ${{ secrets.CHATECNU_API_KEY }}
           responses-api-endpoint: https://chat.ecnu.edu.cn/open/api/v1/responses
-          model: ecnu-max
+          model: ${{ env.MODEL }}
           effort: high
           permission-profile: ':read-only'
           codex-args: '["-c","web_search=\"disabled\"","-c","model_context_window=512000"]'
@@ -67,8 +71,44 @@ jobs:
             P0 为紧急故障，P1 为严重缺陷，P2 为一般缺陷。没有可证实的问题时输出 {"findings":[]}。
             无法完成审核时输出 {"error":"incomplete"}。
 
-  publish:
+      - name: Validate review output
+        id: validate
+        if: steps.codex.outcome == 'success'
+        env:
+          RAW: ${{ steps.codex.outputs.final-message }}
+        run: |
+          node <<'JS'
+          const fs = require('node:fs')
+          let report
+          try {
+            report = JSON.parse(process.env.RAW.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''))
+          } catch {}
+          if (report?.error || !Array.isArray(report?.findings) || report.findings.length > 5) {
+            console.log('::warning::Missing or invalid Codex output')
+          } else {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'report=' + JSON.stringify(report) + '\n')
+          }
+          JS
+
+  fallback:
     needs: review
+    if: needs.review.result == 'success' && !needs.review.outputs.report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODEL: ecnu-plus
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report: ${{ steps.validate.outputs.report }}
+    steps: *review_steps
+
+  publish:
+    needs: [review, fallback]
+    if: >-
+      !cancelled() && needs.review.result == 'success' &&
+      (needs.fallback.result == 'success' || needs.fallback.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -76,7 +116,7 @@ jobs:
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
-          REPORT: ${{ needs.review.outputs.report }}
+          REPORT: ${{ needs.review.outputs.report || needs.fallback.outputs.report }}
         with:
           script: |
             const {pull_request: pr} = context.payload
@@ -85,6 +125,7 @@ jobs:
             if (current.state !== 'open' || current.draft || current.head.sha !== pr.head.sha ||
                 current.base.sha !== pr.base.sha) return core.notice('PR changed; skipping stale review')
 
+            if (!process.env.REPORT) throw new Error('No usable Codex review from either model')
             const report = JSON.parse(process.env.REPORT)
             if (report.error || !Array.isArray(report.findings) || report.findings.length > 5)
               throw new Error('Invalid or incomplete Codex review')
