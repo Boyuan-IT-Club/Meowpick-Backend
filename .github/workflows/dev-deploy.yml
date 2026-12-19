@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6 # v1
         with:
-          version: 1.5.0
+          version: 1.3.0
       - uses: docker/login-action@v3
         with:
           username: boyuanclub
