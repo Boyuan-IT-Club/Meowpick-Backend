@@ -21,6 +21,7 @@ import (
 
 func SetupRoutes() *gin.Engine {
 	router := gin.Default()
+	installKeys(router)
 
 	// CommentApi
 	commentGroup := router.Group("/api/comment")

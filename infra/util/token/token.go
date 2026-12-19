@@ -50,8 +50,14 @@ func NewAuthorizedToken(user *model.User) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(jwtConfig.SecretKey))
 }
 
+// SetAPIUser records the identity verified by the API key route guard.
+func SetAPIUser(c *gin.Context, id string) { c.Set("verifiedAPIUser", id) }
+
 // GetUserID 给Handler的接口，用于从jwt提取userId
 func GetUserID(ctx *gin.Context) string {
+	if id := ctx.GetString("verifiedAPIUser"); id != "" {
+		return id
+	}
 	var token string
 	var err error
 	if token, err = ExtractToken(ctx.Request.Header); err != nil {
@@ -82,7 +88,7 @@ func ExtractToken(header http.Header) (string, error) {
 	} else if len(parts) == 1 {
 		return parts[0], nil
 	}
-	logs.Errorf("[Token] [ExtractToken] error: wrong token format: %s", authHeader)
+	logs.Errorf("[Token] [ExtractToken] error: wrong token format")
 	return "", errorx.New(errno.ErrAuthTokenFormatInvalid)
 }
 

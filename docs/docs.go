@@ -2073,6 +2073,39 @@ const docTemplate = `{
                     }
                 },
                 "type": "object"
+            },
+            "router.KeyRequest": {
+                "properties": {
+                    "apiKey": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "apiKey"
+                ],
+                "type": "object"
+            },
+            "router.KeyResponse": {
+                "properties": {
+                    "code": {
+                        "type": "integer"
+                    },
+                    "data": {
+                        "properties": {
+                            "accessToken": {
+                                "type": "string"
+                            },
+                            "expiresIn": {
+                                "type": "integer"
+                            },
+                            "userId": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
             }
         },
         "securitySchemes": {
@@ -2179,6 +2212,46 @@ const docTemplate = `{
                 "summary": "登录",
                 "tags": [
                     "auth"
+                ]
+            }
+        },
+        "/api/auth/token": {
+            "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/router.KeyRequest",
+                                        "summary": "request",
+                                        "description": "API Key"
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "description": "API Key",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/router.KeyResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    }
+                },
+                "summary": "使用个人 API Key 获取受限 JWT",
+                "tags": [
+                    "Auth"
                 ]
             }
         },

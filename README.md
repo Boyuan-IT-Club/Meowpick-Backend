@@ -232,3 +232,5 @@ docker run --rm \
 ## License
 
 [Apache License 2.0](LICENSE)
+
+[提案审核 API Key 使用与管理](docs/API_KEYS.md)
