@@ -83,8 +83,8 @@ jobs:
           HOST: ${{ secrets.SSH_HOST }}
           LOGIN: ${{ secrets.SSH_USERNAME }}
           KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-          HOST_KEY: ${{ vars.SSH_HOST_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
