@@ -41,70 +41,97 @@ on:
 permissions:
   contents: read
 
-env:
-  REGISTRY: docker.io
-  USERNAME: boyuanclub
-  IMAGE_NAME: meowpick-backend
+# Serialize version allocation and updates to latest across runs.
+concurrency:
+  group: meowpick-backend-publish
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      VERSION: ${{ env.VERSION }}
+    env:
+      IMAGE: boyuanclub/meowpick-backend
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
 
-      - name: Determine Version
+      - name: Determine version
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_ENV
-            exit 0
+          if [[ -z "$VERSION" ]]; then
+            latest=$(curl -fsS --retry 3 "https://hub.docker.com/v2/repositories/$IMAGE/tags?page_size=100" |
+              jq -r '.results[].name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' |
+              sort -V | tail -1)
+            latest=${latest:-v1.0.-1}
+            VERSION="${latest%.*}.$((${latest##*.} + 1))"
           fi
-          tags=$(curl -s "https://hub.docker.com/v2/repositories/${{ env.USERNAME }}/${{ env.IMAGE_NAME }}/tags?page_size=100" | jq -r '.results[].name')
-          latest=$(echo "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [ -z "$latest" ]; then
-            next_version="v1.0.0"
-          else
-            base=${latest%.*}
-            patch=${latest##*.}
-            next_patch=$((patch + 1))
-            next_version="${base}.${next_patch}"
-          fi
-          echo "VERSION=$next_version" >> $GITHUB_ENV
+          [[ "$VERSION" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ && "$VERSION" != latest ]]
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Setup Docker buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Log into registry
-        uses: docker/login-action@v3
+      - uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ env.USERNAME }}
+          registry: docker.io
+          username: boyuanclub
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
 
-      - name: Build and push Docker image
+      - name: Build once for Docker Hub and JDCloud
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          load: true
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.USERNAME }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
-            ${{ env.REGISTRY }}/${{ env.USERNAME }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
 
-  deploy:
-    runs-on: ubuntu-latest
-    needs: build
-    if: success()
-    steps:
-      - name: SSH Remote Update
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USERNAME }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            cd ~/repos/test/meowpick
-            make meowpick-update
+      - name: Push to Docker Hub and deploy to JDCloud in parallel
+        shell: bash
+        timeout-minutes: 15
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USERNAME }}
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          publish() {
+            docker push "$IMAGE:$VERSION"
+            docker push "$IMAGE:latest"
+          }
+
+          deploy() {
+            umask 077
+            keydir=$(mktemp -d)
+            trap 'rm -f "$keydir/key" "$keydir/hosts"; rmdir "$keydir"' EXIT
+            printf '%s\n' "$SSH_KEY" > "$keydir/key"
+            unset SSH_KEY
+            echo 'jdcloud ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGI04IF4rUzccamLE/Cp/5RyuQjk3Ob5q4DXdvrtIVUh' > "$keydir/hosts"
+            remote=(ssh -i "$keydir/key" -o BatchMode=yes -o ConnectTimeout=20
+              -o HostKeyAlias=jdcloud -o StrictHostKeyChecking=yes
+              -o UserKnownHostsFile="$keydir/hosts" "$SSH_USER@$SSH_HOST")
+            docker save "$IMAGE:latest" | gzip -1 | "${remote[@]}" 'docker load'
+            # The default override pins an older digest. Use the live stack's base file.
+            "${remote[@]}" "bash -se -- '$GITHUB_SHA'" <<'REMOTE'
+          cd ~/repos/test/meowpick
+          compose=(docker compose -f docker-compose.yml -p test-meowpick)
+          service=test-meowpick-backend
+          image=boyuanclub/meowpick-backend:latest
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$1"
+          expected=$(docker image inspect --format '{{.Id}}' "$image")
+          "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 60 "$service"
+          test "$(docker inspect --format '{{.Image}}' "$service")" = "$expected"
+          REMOTE
+          }
+
+          publish &
+          hub_pid=$!
+          deploy &
+          jd_pid=$!
+          result=0
+          wait "$hub_pid" || { echo "::error::Docker Hub push failed"; result=1; }
+          wait "$jd_pid" || { echo "::error::JDCloud deployment failed"; result=1; }
+          exit "$result"
