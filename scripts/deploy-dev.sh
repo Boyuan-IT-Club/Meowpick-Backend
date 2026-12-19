@@ -17,7 +17,7 @@ set -euo pipefail
 ref=${1:?Expected image digest}
 [[ "$ref" =~ ^boyuanclub/meowpick-backend@sha256:[0-9a-f]{64}$ ]] || exit 1
 digest=${ref##*@}
-tag="${ref%@*}:jd-${digest#sha256:}"
+tag="${ref%@*}:dev-${digest#sha256:}"
 # Reject missing or re-encoded images before touching the running stack.
 [[ "$(docker image inspect -f '{{.Id}}' "$tag")" == "$digest" ]]
 [[ "$(docker image inspect -f '{{.Id}}' "$ref")" == "$digest" ]]
