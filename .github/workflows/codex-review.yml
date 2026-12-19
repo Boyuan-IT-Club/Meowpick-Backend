@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        client: [codex, claude]
+        client: [codex]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -50,8 +50,7 @@ jobs:
         run: npm install --prefix "$RUNNER_TEMP/client" --ignore-scripts=false @anthropic-ai/claude-code@2.1.353
       - if: matrix.client == 'claude'
         id: claude
-        continue-on-error: true
-        timeout-minutes: 4
+        timeout-minutes: 7
         env: &api
           ANTHROPIC_BASE_URL: https://chat.ecnu.edu.cn/open/api/anthropic
           ANTHROPIC_API_KEY: ${{ secrets.CHATECNU_API_KEY }}
@@ -66,23 +65,11 @@ jobs:
           "$RUNNER_TEMP/client/node_modules/.bin/claude" --bare -p --tools "" --model ecnu-plus --effort high --no-session-persistence < prompt.txt
       - if: matrix.client == 'codex'
         id: codex
-        timeout-minutes: 4
-        continue-on-error: true
+        timeout-minutes: 7
         uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11
         with:
           openai-api-key: ${{ secrets.CHATECNU_API_KEY }}
           responses-api-endpoint: https://chat.ecnu.edu.cn/open/api/v1/responses
-          model: ecnu-max
-          effort: high
-          permission-profile: ':read-only'
-          codex-args: '["-c","web_search=\"disabled\""]'
-          prompt-file: prompt.txt
-      - if: matrix.client == 'codex' && !steps.codex.outputs.final-message
-        timeout-minutes: 6
-        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11
-        with:
-          responses-api-endpoint: https://chat.ecnu.edu.cn/open/api/v1/responses
-          openai-api-key: ${{ secrets.CHATECNU_API_KEY }}
           model: ecnu-plus
           effort: high
           permission-profile: ':read-only'
