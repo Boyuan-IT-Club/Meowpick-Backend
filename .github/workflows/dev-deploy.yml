@@ -71,7 +71,8 @@ jobs:
           # Docker's containerd store reads the full name from the outer descriptor.
           # Leave the approved index, manifests and compressed layers byte-identical.
           jq -e --arg digest "$DIGEST" --arg name "docker.io/$IMAGE:$tag" '
-            select((.manifests | length) == 1 and .manifests[0].digest == $digest)
+            .manifests = [.manifests[] | select(.digest == $digest)][0:1]
+            | if .manifests == [] then error("Approved OCI descriptor missing") else . end
             | .manifests[0].annotations["io.containerd.image.name"] = $name
           ' oci/index.json > index.json
           mv index.json oci/index.json
