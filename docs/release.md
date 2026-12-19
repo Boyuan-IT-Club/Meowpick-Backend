@@ -8,7 +8,7 @@
 | CI 工作流、Dockerfile、部署和发布脚本 | 最新的 `origin/dev` | `dev` |
 | 正式发布 | 用发布脚本从已验收的 `dev` 提交创建 `release/vX.Y.Z` | `main` |
 
-不要直接推送到 `dev` 或 `main`，也不要从工作分支或 `dev` 直接向 `main` 提 PR。日常 PR 须通过检查和独立审核。使用 GitHub CLI 时显式指定目标分支。
+不要直接推送到 `dev` 或 `main`，也不要从工作分支或 `dev` 直接向 `main` 提 PR。日常 PR 必须通过 CI 并解决讨论，作者可自行合并。使用 GitHub CLI 时显式指定目标分支。
 
 ```sh
 git fetch origin dev
@@ -27,6 +27,8 @@ gh pr create --base dev
 5. 部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
 
 ## 正式发布
+
+`main` 仍要求发布 PR 和 CI。Eagle233Fake 发起的 PR 无需他人批准，其他作者的 PR 须由 Eagle233Fake 批准最新提交。推送新提交或撤销批准后需重新审核。合并后由 `meowpick` 团队审批发布。
 
 验收通过后，在已登录 gh 的本地仓库执行（替换示例版本和提交）：
 
