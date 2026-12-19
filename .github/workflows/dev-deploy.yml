@@ -93,7 +93,14 @@ jobs:
           remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20
             -o ServerAliveInterval=15 -o ServerAliveCountMax=4
             -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" "${LOGIN:?}@$HOST")
-          tar -C "$RUNNER_TEMP/oci" -cf - oci-layout index.json blobs | "${remote[@]}" 'docker load'
+          if tar -C "$RUNNER_TEMP/oci" -cf - oci-layout index.json blobs |
+            timeout -k 5s 75s "${remote[@]}" 'docker load'; then
+            echo "Transport: SSH" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Direct transfer failed or timed out. Retrying the approved digest only."
+            "${remote[@]}" "docker pull $IMAGE@$DIGEST && docker tag $IMAGE@$DIGEST $IMAGE:jd-${DIGEST#sha256:}"
+            echo "Transport: registry by digest" >> "$GITHUB_STEP_SUMMARY"
+          fi
           "${remote[@]}" "bash -se -- $IMAGE@$DIGEST" < scripts/deploy-dev.sh
           echo "$DIGEST" > digest
           echo "Deployed $GITHUB_SHA as $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
