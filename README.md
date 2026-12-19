@@ -188,7 +188,7 @@ make license-check
 
 [Go and Docker CI](.github/workflows/go-ci.yml) 在 PR 及推送到 `dev`、`main` 时运行测试、静态检查和构建验证。[License headers](.github/workflows/license-check.yml) 单独检查许可证。
 
-合入 `dev` 后，[Development](.github/workflows/dev-deploy.yml) 构建镜像并推送到 Docker Hub，经审批后部署到京东云测试环境。[Release](.github/workflows/release.yml) 校验发布 PR。发布 PR 合入 `main` 后自动为已验收镜像添加版本标签并创建 GitHub Release。管理员应核对版本标签和摘要后再手动升级 Kubernetes。
+合入 `dev` 后，[Development](.github/workflows/dev-deploy.yml) 构建镜像并推送到 Docker Hub，经审批后部署到测试环境。[Release](.github/workflows/release.yml) 校验发布 PR。发布 PR 合入 `main` 后自动为已验收镜像添加版本标签并创建 GitHub Release。管理员应核对版本标签和摘要后再手动升级 Kubernetes。
 
 首次执行生成命令前安装对应 CLI：
 

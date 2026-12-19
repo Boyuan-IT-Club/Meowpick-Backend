@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           cd "$RUNNER_TEMP"
-          tag="jd-${DIGEST#sha256:}"
+          tag="dev-${DIGEST#sha256:}"
           oras cp --to-oci-layout "docker.io/$IMAGE@$DIGEST" "oci:$tag"
           # Docker's containerd store reads the full name from the outer descriptor.
           # Leave the approved index, manifests and compressed layers byte-identical.
@@ -76,7 +76,7 @@ jobs:
             | .manifests[0].annotations["io.containerd.image.name"] = $name
           ' oci/index.json > index.json
           mv index.json oci/index.json
-      - name: Stream approved image to JDCloud and deploy
+      - name: Transfer approved image and restart backend
         timeout-minutes: 10
         shell: bash
         env:
@@ -100,7 +100,7 @@ jobs:
             echo "Transport: SSH" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::warning::Direct transfer failed or timed out. Retrying the approved digest only."
-            "${remote[@]}" "docker pull $IMAGE@$DIGEST && docker tag $IMAGE@$DIGEST $IMAGE:jd-${DIGEST#sha256:}"
+            "${remote[@]}" "docker pull $IMAGE@$DIGEST && docker tag $IMAGE@$DIGEST $IMAGE:dev-${DIGEST#sha256:}"
             echo "Transport: registry by digest" >> "$GITHUB_STEP_SUMMARY"
           fi
           "${remote[@]}" "bash -se -- $IMAGE@$DIGEST $DEPLOY_PATH" < scripts/deploy-dev.sh

@@ -22,7 +22,7 @@ gh pr create --base dev
 
 1. 合入 `dev` 后，Development 构建镜像并推送 `boyuanclub/meowpick-backend:dev-<完整提交号>`。
 2. `meowpick` 团队成员核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
-3. 审批通过后，[Development](../.github/workflows/dev-deploy.yml) 在 GitHub Runner 上按构建摘要从 Docker Hub 导出 OCI 镜像，经 SSH 管道传给京东云的 `docker load`。直传失败或超过 75 秒时，服务器仅按同一获批摘要执行 `docker pull`，不使用可变标签选取镜像。服务器使用 Docker 的 containerd 镜像存储，需保留完整索引摘要。
+3. 审批通过后，[Development](../.github/workflows/dev-deploy.yml) 在 GitHub Runner 上按构建摘要从 Docker Hub 导出 OCI 镜像，经 SSH 管道传给测试服务器上的 `docker load`。直传失败或超过 75 秒时，服务器仅按同一获批摘要执行 `docker pull`，不使用可变标签选取镜像。服务器使用 Docker 的 containerd 镜像存储，需保留完整索引摘要。
 4. [部署脚本](../scripts/deploy-dev.sh) 校验本地标签和摘要，Compose 覆盖文件固定摘要并禁止拉取。只更新后端容器，运行镜像与构建摘要一致后才记录部署凭据。
 5. 部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
 
