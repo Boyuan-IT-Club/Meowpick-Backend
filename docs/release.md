@@ -22,8 +22,8 @@ gh pr create --base dev
 
 1. 合入 `dev` 后，Development 构建镜像并推送 `boyuanclub/meowpick-backend:dev-<完整提交号>`。
 2. `meowpick` 团队成员核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
-3. 首次部署前，在服务器的 `DEPLOY_PATH` 下准备非空的 `config.yaml`，允许部署用户读取。容器通过现有的 `dev-net` 连接 `dev-mongo:27017` 和 `dev-redis:6379`。配置文件不会由 CI 上传或修改。
-4. 审批后，CI 将[仓库中的 Compose 模板](../compose.yaml)固定到获批镜像摘要并同步为服务器上的 `compose.yaml`。仅拉取和更新后端，保留数据库与缓存。宿主机通过 `127.0.0.1:11451` 访问，外部访问需配置反向代理。健康检查访问 `/openapi.json`，更新失败且有上一版配置时尝试回滚。请在仓库维护模板，避免直接编辑服务器上的副本。
+3. 在服务器的 `DEPLOY_PATH` 下用 Dockge 维护 `compose.yaml`，并准备部署用户可读的非空 `config.yaml`。服务名为 `backend`，镜像写为 `boyuanclub/meowpick-backend@${IMAGE_DIGEST:?Missing approved digest}`。后端经 `dev-net` 连接 `dev-mongo:27017` 和 `dev-redis:6379`，宿主机监听 `127.0.0.1:11451`，健康检查访问 `/openapi.json`。
+4. 审批后，CI 在服务器用 Python 3 生成临时环境文件，通过 Docker Compose 拉取并更新 `backend`。健康检查和镜像 ID 校验通过后才写入 `.env` 的 `IMAGE_DIGEST`，保留其他变量。首次成功时自动创建 `.env`。更新失败时尝试按原有摘要恢复，首次部署无旧版本可回滚。CI 不上传或覆盖 `compose.yaml` 和 `config.yaml`。
 5. 部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
 
 ## 正式发布
