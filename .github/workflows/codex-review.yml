@@ -33,7 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      MODEL: ecnu-max
+      # Set the repository variable CODEX_REVIEW_MODEL to ecnu-max to prefer DeepSeek.
+      MODEL: ${{ vars.CODEX_REVIEW_MODEL == 'ecnu-max' && 'ecnu-max' || 'ecnu-plus' }}
     permissions:
       contents: read
       pull-requests: read
@@ -98,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      MODEL: ecnu-plus
+      MODEL: ${{ vars.CODEX_REVIEW_MODEL == 'ecnu-max' && 'ecnu-plus' || 'ecnu-max' }}
     permissions:
       contents: read
       pull-requests: read
