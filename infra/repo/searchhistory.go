@@ -23,9 +23,11 @@ import (
 	"github.com/Boyuan-IT-Club/Meowpick-Backend/infra/model"
 	"github.com/Boyuan-IT-Club/Meowpick-Backend/infra/util/page"
 	"github.com/Boyuan-IT-Club/Meowpick-Backend/types/consts"
+	"github.com/Boyuan-IT-Club/go-kit/logs"
 	"github.com/zeromicro/go-zero/core/stores/monc"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
@@ -48,7 +50,25 @@ type SearchHistoryRepo struct {
 
 func NewSearchHistoryRepo(cfg *config.Config) *SearchHistoryRepo {
 	conn := monc.MustNewModel(cfg.Mongo.URL, cfg.Mongo.DB, SearchHistoryCollectionName, cfg.Cache)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := conn.Indexes().CreateMany(ctx, searchHistoryIndexes()); err != nil {
+		logs.Errorf("[SearchHistoryRepo] create indexes: %v", err)
+	}
 	return &SearchHistoryRepo{conn: conn}
+}
+
+func searchHistoryIndexes() []mongo.IndexModel {
+	return []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: consts.UserID, Value: 1}, {Key: consts.CreatedAt, Value: -1}},
+			Options: options.Index().SetName("idx_searchhistory_user_id_created_at"),
+		},
+		{
+			Keys:    bson.D{{Key: consts.UserID, Value: 1}, {Key: "query", Value: 1}},
+			Options: options.Index().SetName("idx_searchhistory_user_id_query"),
+		},
+	}
 }
 
 // FindManyByUserID 查询用户最近15条搜索历史
