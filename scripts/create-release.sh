@@ -28,4 +28,4 @@ fi
 branch=release/$VERSION
 gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$SOURCE" >/dev/null
 gh pr create --base main --head "$branch" --title "Release $VERSION" \
-  --body "验收提交 $SOURCE，镜像 boyuanclub/meowpick-backend@$digest 。请核对开发环境验收结果后批准。生产由管理员手动升级。"
+  --body "验收提交 ${SOURCE}，镜像 boyuanclub/meowpick-backend@$digest 。请核对开发环境验收结果后批准。生产由管理员手动升级。"
