@@ -1,6 +1,32 @@
 # 后端发布
 
-日常 PR 指向 dev，必须通过检查和独立审核。合并后 Development 构建并推送 dev-完整提交号，审批人核对 SHA 后在 development 批准部署。审批旧任务会部署旧版本，请取消过期任务。开发机通过 Compose override 固定 digest。等待容器启动成功后仍需人工验收接口。
+## 分支与 PR 目标
+
+| 改动 | 从哪里创建分支 | PR 目标 |
+| --- | --- | --- |
+| 功能、修复、依赖更新、文档 | 最新的 `origin/dev` | `dev` |
+| CI 工作流、Dockerfile、部署和发布脚本 | 最新的 `origin/dev` | `dev` |
+| 正式发布 | 用发布脚本从已验收的 `dev` 提交创建 `release/vX.Y.Z` | `main` |
+
+不要直接推送到 `dev` 或 `main`，也不要从工作分支或 `dev` 直接向 `main` 提 PR。日常 PR 须通过检查和独立审核。使用 GitHub CLI 时显式指定目标分支。
+
+```sh
+git fetch origin dev
+git switch -c fix/example origin/dev
+# 完成修改、验证并提交后
+git push -u origin HEAD
+gh pr create --base dev
+```
+
+例如，优化京东云镜像传输时，应在 `dev` 的 [dev-deploy.yml](../.github/workflows/dev-deploy.yml) 和 [deploy-dev.sh](../scripts/deploy-dev.sh) 上修改。即使改用 SSH 直传，也要保留 Docker Hub 镜像、部署审批和摘要校验，确保生产发布使用测试环境验收过的同一份镜像。
+
+## 开发环境部署与验收
+
+1. 合入 `dev` 后，Development 构建镜像并推送 `boyuanclub/meowpick-backend:dev-<完整提交号>`。
+2. 审批人核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
+3. 京东云通过 Compose 覆盖文件固定镜像摘要。部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
+
+## 正式发布
 
 验收通过后，在已登录 gh 的本地仓库执行（替换示例版本和提交）：
 
