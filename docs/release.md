@@ -40,4 +40,4 @@ bash scripts/create-release.sh v1.2.0 a1b2c3d
 
 ## 维护
 
-development 环境限定 dev，设置 DEV_SSH_HOST_KEY 为服务器公钥（类型和 base64）。SSH_HOST、SSH_USERNAME、SSH_PRIVATE_KEY 由管理员从可信来源迁入环境后撤销旧仓库凭据。采用专用部署密钥。镜像仓库需要 DOCKER_HUB_ACCESS_TOKEN。无需 Kubernetes 凭据。
+development 环境限定 dev，设置 `SSH_HOST_KEY` 为服务器公钥（类型和 base64），`DEPLOY_PATH` 为服务器上部署目录的绝对路径。SSH_HOST、SSH_USERNAME、SSH_PRIVATE_KEY 由管理员从可信来源迁入环境后撤销旧仓库凭据。采用专用部署密钥。镜像仓库需要 DOCKER_HUB_ACCESS_TOKEN。无需 Kubernetes 凭据。

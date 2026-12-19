@@ -83,10 +83,12 @@ jobs:
           HOST: ${{ secrets.SSH_HOST }}
           LOGIN: ${{ secrets.SSH_USERNAME }}
           KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          HOST_KEY: ${{ vars.DEV_SSH_HOST_KEY }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          HOST_KEY: ${{ vars.SSH_HOST_KEY }}
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo "Invalid DEPLOY_PATH" >&2; exit 1; }
           umask 077
           printf '%s\n' "${KEY:?}" > "$RUNNER_TEMP/key"
           printf '%s %s\n' "${HOST:?}" "${HOST_KEY:?}" > "$RUNNER_TEMP/hosts"
@@ -101,7 +103,7 @@ jobs:
             "${remote[@]}" "docker pull $IMAGE@$DIGEST && docker tag $IMAGE@$DIGEST $IMAGE:jd-${DIGEST#sha256:}"
             echo "Transport: registry by digest" >> "$GITHUB_STEP_SUMMARY"
           fi
-          "${remote[@]}" "bash -se -- $IMAGE@$DIGEST" < scripts/deploy-dev.sh
+          "${remote[@]}" "bash -se -- $IMAGE@$DIGEST $DEPLOY_PATH" < scripts/deploy-dev.sh
           echo "$DIGEST" > digest
           echo "Deployed $GITHUB_SHA as $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

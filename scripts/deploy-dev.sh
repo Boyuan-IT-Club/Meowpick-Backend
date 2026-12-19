@@ -21,7 +21,7 @@ tag="${ref%@*}:jd-${digest#sha256:}"
 # Reject missing or re-encoded images before touching the running stack.
 [[ "$(docker image inspect -f '{{.Id}}' "$tag")" == "$digest" ]]
 [[ "$(docker image inspect -f '{{.Id}}' "$ref")" == "$digest" ]]
-cd ~/repos/test/meowpick
+cd -- "${2:?Expected deployment directory}"
 service=test-meowpick-backend
 override=docker-compose.override.yml
 if [[ -e "$override" ]] && ! grep -qx '# Managed by Meowpick development workflow' "$override"; then
