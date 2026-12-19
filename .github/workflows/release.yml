@@ -15,6 +15,7 @@
 name: Release
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
 permissions:
   contents: read
   actions: read
@@ -22,7 +23,7 @@ env:
   GH_REPO: ${{ github.repository }}
   SOURCE: ${{ github.event.pull_request.head.sha }}
   ACCEPTANCE: ${{ github.event.pull_request.body }}
-  BRANCH: ${{ github.head_ref }}
+  BRANCH: ${{ github.event.pull_request.head.ref }}
   IMAGE: boyuanclub/meowpick-backend
 jobs:
   policy:
@@ -44,11 +45,11 @@ jobs:
           VERSION=${BRANCH#release/} TARGET=HEAD bash scripts/release.sh
   publish:
     if: >-
-      github.event.action == 'closed' && github.base_ref == 'main' && github.event.pull_request.merged &&
+      github.event.action == 'closed' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.merged &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      startsWith(github.head_ref, 'release/')
+      startsWith(github.event.pull_request.head.ref, 'release/')
     runs-on: ubuntu-latest
-    concurrency: meowpick-${{ github.head_ref }}
+    concurrency: meowpick-${{ github.event.pull_request.head.ref }}
     permissions:
       contents: write
       actions: read

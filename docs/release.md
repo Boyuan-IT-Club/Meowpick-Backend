@@ -36,9 +36,7 @@ bash scripts/create-release.sh v1.2.0 a1b2c3d
 
 脚本从 dev 历史中查找该提交成功部署的记录（最长保留 90 天），创建 release/v1.2.0 和指向 main 的 PR。审核人对照部署记录、镜像摘要和实测结果确认验收。禁止追加提交。若合并结果改变文件树，先在 dev 解决冲突并重新验收。main 使用 squash 合并。若分支已建但 PR 创建失败，请用原分支补建 PR，保留脚本生成的镜像信息。
 
-**当前限制**  [release.yml](../.github/workflows/release.yml) 的发布任务要求 PR 已合并且事件为 `closed`。当前工作流没有显式订阅 `closed`，[GitHub 默认只触发打开、更新和重新打开 PR 的事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)。合并后请检查发布任务是否成功，并核实 Docker Hub 版本标签和 GitHub Release，缺少任一项时暂停升级。
-
-按发布设计，Release 只复制镜像清单并校验摘要，生成 GitHub Release。集群管理员按发布说明手动升级，回滚时使用上一个已验证的版本和摘要。GitHub Release 表示可部署，不代表已上线。若发布中断且版本标签已存在，先核对摘要，禁止覆盖版本。
+本仓库的 `release/vX.Y.Z` PR 合入 `main` 后，`closed` 事件触发发布任务。未合并就关闭的 PR 和合入 `dev` 的 PR 不会发布。Release 只复制镜像清单并校验摘要，生成 GitHub Release。集群管理员按发布说明手动升级，回滚时使用上一个已验证的版本和摘要。GitHub Release 表示可部署，不代表已上线。若发布中断且版本标签已存在，先核对摘要，禁止覆盖版本。
 
 ## 维护
 
