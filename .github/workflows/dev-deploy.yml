@@ -23,7 +23,7 @@ env:
   IMAGE: boyuanclub/meowpick-backend
 jobs:
   build:
-    if: github.event.created == false
+    if: github.event.created == false && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     outputs:
       digest: ${{ steps.image.outputs.digest }}

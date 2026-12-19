@@ -34,6 +34,6 @@ gh run download "$id" -n "deployed-$SOURCE-$attempt" -D "$dir"
 digest=$(cat "$dir/digest")
 [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
 if [[ -n "${TARGET:-}" ]]; then
-  [[ "$ACCEPTANCE" == *"boyuanclub/meowpick-backend@$digest "* ]] || { echo "PR digest mismatch" >&2; exit 1; }
+  [[ "$ACCEPTANCE" == "验收提交 $SOURCE，镜像 boyuanclub/meowpick-backend@$digest 。"* ]] || { echo "PR digest mismatch" >&2; exit 1; }
 fi
 printf '%s\n' "$digest"

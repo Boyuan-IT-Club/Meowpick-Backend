@@ -20,7 +20,8 @@ git fetch origin dev main --tags
 SOURCE=$(git rev-parse --verify "${2:?Specify accepted commit}^{commit}")
 export SOURCE
 digest=$(bash scripts/release.sh)
-if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+remote_tag=$(git ls-remote --tags origin "refs/tags/$VERSION")
+if [[ -n "$remote_tag" ]]; then
   echo 'Version already exists' >&2
   exit 1
 fi

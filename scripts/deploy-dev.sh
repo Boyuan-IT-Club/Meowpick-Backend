@@ -26,9 +26,10 @@ fi
 candidate=$(mktemp .deployment.XXXXXX)
 trap 'rm -f "$candidate"' EXIT
 printf '# Managed by Meowpick development workflow\nservices:\n  %s:\n    image: %s\n' "$service" "$ref" > "$candidate"
-compose=(docker compose -p test-meowpick -f docker-compose.yml -f "$candidate")
+docker compose -p test-meowpick -f docker-compose.yml -f "$candidate" config --images | grep -Fx "$ref"
+mv "$candidate" "$override"
+compose=(docker compose -p test-meowpick -f docker-compose.yml -f "$override")
 "${compose[@]}" config --images | grep -Fx "$ref"
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 90 "$service"
 container=$("${compose[@]}" ps -q "$service")
 [[ "$(docker inspect -f '{{.Image}}' "$container")" == "$(docker image inspect -f '{{.Id}}' "$ref")" ]] || exit 1
-mv "$candidate" "$override"
