@@ -165,5 +165,5 @@ jobs:
             if (!comments.length && !summary.length) throw new Error('No valid Codex findings')
             await github.rest.pulls.createReview({
               ...params, commit_id: pr.head.sha, event: 'COMMENT', comments,
-              body: ['Codex · ChatECNU 审核建议', ...summary].join('\n\n')
+              body: ['Codex 审核建议', ...summary].join('\n\n')
             })
