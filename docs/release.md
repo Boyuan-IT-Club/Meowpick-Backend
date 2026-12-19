@@ -21,7 +21,7 @@ gh pr create --base dev
 ## 开发环境部署与验收
 
 1. 合入 `dev` 后，Development 构建镜像并推送 `boyuanclub/meowpick-backend:dev-<完整提交号>`。
-2. 审批人核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
+2. `meowpick` 团队成员核对提交 SHA，在 `development` 环境批准部署。取消过期任务，避免旧版本覆盖新版本。
 3. 审批通过后，[Development](../.github/workflows/dev-deploy.yml) 在 GitHub Runner 上按构建摘要从 Docker Hub 导出 OCI 镜像，经 SSH 管道传给京东云的 `docker load`。直传失败或超过 75 秒时，服务器仅按同一获批摘要执行 `docker pull`，不使用可变标签选取镜像。服务器使用 Docker 的 containerd 镜像存储，需保留完整索引摘要。
 4. [部署脚本](../scripts/deploy-dev.sh) 校验本地标签和摘要，Compose 覆盖文件固定摘要并禁止拉取。只更新后端容器，运行镜像与构建摘要一致后才记录部署凭据。
 5. 部署成功后，人工验证受影响的接口或部署行为，记录验收结果、提交 SHA 和镜像摘要。
@@ -36,8 +36,10 @@ bash scripts/create-release.sh v1.2.0 a1b2c3d
 
 脚本从 dev 历史中查找该提交成功部署的记录（最长保留 90 天），创建 release/v1.2.0 和指向 main 的 PR。审核人对照部署记录、镜像摘要和实测结果确认验收。禁止追加提交。若合并结果改变文件树，先在 dev 解决冲突并重新验收。main 使用 squash 合并。若分支已建但 PR 创建失败，请用原分支补建 PR，保留脚本生成的镜像信息。
 
-本仓库的 `release/vX.Y.Z` PR 合入 `main` 后，`closed` 事件触发发布任务。未合并就关闭的 PR 和合入 `dev` 的 PR 不会发布。Release 只复制镜像清单并校验摘要，生成 GitHub Release。集群管理员按发布说明手动升级，回滚时使用上一个已验证的版本和摘要。GitHub Release 表示可部署，不代表已上线。若发布中断且版本标签已存在，先核对摘要，禁止覆盖版本。
+本仓库的 `release/vX.Y.Z` PR 合入 `main` 后，`closed` 事件触发发布任务，由 `meowpick` 团队成员在 `production` 环境批准后执行。未合并就关闭的 PR 和合入 `dev` 的 PR 不会发布。Release 只复制镜像清单并校验摘要，生成 GitHub Release。集群管理员按发布说明手动升级，回滚时使用上一个已验证的版本和摘要。GitHub Release 表示可部署，不代表已上线。若发布中断且版本标签已存在，先核对摘要，禁止覆盖版本。
 
 ## 维护
 
-development 环境限定 dev，设置 `SSH_HOST_KEY` 为服务器公钥（类型和 base64），`DEPLOY_PATH` 为服务器上部署目录的绝对路径。SSH_HOST、SSH_USERNAME、SSH_PRIVATE_KEY 由管理员从可信来源迁入环境后撤销旧仓库凭据。采用专用部署密钥。镜像仓库需要 DOCKER_HUB_ACCESS_TOKEN。无需 Kubernetes 凭据。
+`development` 仅允许 `dev` 部署。将 `SSH_HOST`、`SSH_USERNAME`、`SSH_PRIVATE_KEY`、`SSH_HOST_KEY` 和 `DEPLOY_PATH` 全部存放在该环境的 Secrets 中。使用专用部署密钥，主机公钥包含类型和 Base64 内容，部署目录填写绝对路径。
+
+`production` 仅允许 `main` 发布镜像。两个环境的部署审批人均为 `meowpick` 团队，部署审批独立于 PR 审核。镜像仓库使用 `DOCKER_HUB_ACCESS_TOKEN`，工作流无需 Kubernetes 凭据。
