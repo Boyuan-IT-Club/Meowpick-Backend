@@ -50,10 +50,7 @@ jobs:
     env:
       DIGEST: ${{ needs.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Sync Compose and update backend
+      - name: Update backend image via server Compose
         timeout-minutes: 10
         shell: bash
         env:
@@ -72,48 +69,55 @@ jobs:
           remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20
             -o ServerAliveInterval=15 -o ServerAliveCountMax=4
             -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" "${LOGIN:?}@$HOST")
-          # Render the approved reference so Dockge can also read it without CI variables.
-          file=$(mktemp)
-          sed 's/${IMAGE_DIGEST:?Missing approved digest}/'"$DIGEST"'/' compose.yaml > "$file"
-          [[ "$(docker compose -f "$file" config --images)" == "$IMAGE@$DIGEST" ]]
-          payload=$(base64 -w0 "$file")
-          "${remote[@]}" "bash -se -- $IMAGE@$DIGEST $DEPLOY_PATH $payload" <<'REMOTE'
+          "${remote[@]}" "bash -se -- $IMAGE@$DIGEST $DEPLOY_PATH" <<'REMOTE'
           set -euo pipefail
           ref=$1
           cd -- "$2"
-          candidate=$(mktemp .compose.XXXXXXXX)
-          trap 'rm -f "$candidate"' EXIT
-          printf '%s' "$3" | base64 -d > "$candidate"
-          [[ "$(docker compose -f "$candidate" config --images)" == "$ref" ]]
-          if [[ -e compose.yaml ]] && ! grep -Fxq '# Managed by the Development workflow' compose.yaml; then
-            echo 'Refusing to overwrite an unmanaged compose.yaml' >&2
-            exit 1
-          fi
-          [[ -f config.yaml && -s config.yaml && -r config.yaml ]] || {
-            echo 'Missing, empty or unreadable server config.yaml' >&2
-            exit 1
-          }
-          docker network inspect dev-net >/dev/null
-          docker compose -f "$candidate" pull backend
+          for file in compose.yaml config.yaml; do
+            [[ -f "$file" && -r "$file" && -s "$file" ]] || {
+              echo "Missing, empty or unreadable $file" >&2
+              exit 1
+            }
+          done
+          [[ ! -L .env && ( ! -e .env || -f .env ) ]]
+          unset IMAGE_DIGEST
+          umask 077
+          tmp=$(mktemp -d .deploy.XXXXXXXX)
+          trap 'rm -f "$tmp/old" "$tmp/new"; rmdir "$tmp"' EXIT
+          if [[ -f .env ]]; then cp .env "$tmp/old"; fi
+          python3 - "$tmp" "${ref##*@}" <<'PYTHON'
+          import pathlib, re, sys
+          directory = pathlib.Path(sys.argv[1])
+          old = directory / "old"
+          data = old.read_bytes() if old.exists() else b""
+          entry = b"IMAGE_DIGEST=" + sys.argv[2].encode()
+          pattern = rb"(?m)^[ \t]*(?:export[ \t]+)?IMAGE_DIGEST[ \t]*=[^\r\n]*"
+          data, count = re.subn(pattern, entry, data)
+          if not count:
+              data += (b"\n" if data and not data.endswith(b"\n") else b"") + entry + b"\n"
+          (directory / "new").write_bytes(data)
+          PYTHON
+          compose=(docker compose -f compose.yaml)
+          staged=("${compose[@]}" --env-file "$tmp/new")
+          [[ "$("${staged[@]}" config --images backend)" == "$ref" ]]
+          "${staged[@]}" pull backend
           expected=$(docker image inspect -f '{{.Id}}' "$ref")
           [[ -n "$expected" ]]
-          chmod 644 "$candidate"
-          previous=$(mktemp .previous.XXXXXXXX)
-          trap 'rm -f "$candidate" "$previous"' EXIT
-          if [[ -f compose.yaml ]]; then cp compose.yaml "$previous"; fi
-          mv "$candidate" compose.yaml
-          compose=(docker compose -f compose.yaml)
-          if ! "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 90 backend ||
-             ! container=$("${compose[@]}" ps -q backend) ||
-             [[ -z "$container" || "$(docker inspect -f '{{.Image}}' "$container")" != "$expected" ]]; then
-            if [[ -s "$previous" ]]; then
-              echo 'Backend update failed, restoring previous version' >&2
-              chmod 644 "$previous"
-              mv "$previous" compose.yaml
-              "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 90 backend
-            fi
-            exit 1
+          up=(up -d --no-deps --pull never --wait --wait-timeout 90 backend)
+          # Persist the digest only after the backend is healthy and verified.
+          if "${staged[@]}" "${up[@]}" &&
+             container=$("${staged[@]}" ps -q backend) &&
+             [[ -n "$container" && "$(docker inspect -f '{{.Image}}' "$container")" == "$expected" ]] &&
+             { if [[ -f "$tmp/old" ]]; then cmp -s "$tmp/old" .env; else [[ ! -e .env ]]; fi; } &&
+             mv -T "$tmp/new" .env; then
+            exit 0
           fi
+          echo 'Backend update failed, digest not saved' >&2
+          if [[ -f .env ]] && "${compose[@]}" config --images backend >/dev/null; then
+            echo 'Restoring backend from server configuration' >&2
+            "${compose[@]}" "${up[@]}"
+          fi
+          exit 1
           REMOTE
           echo "$DIGEST" > digest
           echo "Deployed $GITHUB_SHA as $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
