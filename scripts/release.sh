@@ -14,26 +14,28 @@
 # limitations under the License.
 
 set -euo pipefail
-# Resolve the exact successful dev run, never the current branch tip.
-[[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
-[[ "$SOURCE" =~ ^[a-f0-9]{40}$ ]] || exit 1
-git merge-base --is-ancestor "$SOURCE" origin/dev
-if [[ -n "${TARGET:-}" ]]; then
-  git diff --exit-code --quiet "$SOURCE" "$TARGET" || {
-    echo 'Merge changes the tested tree. Reconcile on dev and retest.' >&2
-    exit 1
-  }
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$SOURCE" ]] || exit 1
+[[ "$SOURCE" =~ ^[a-f0-9]{40}$ && "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+[[ "$(git rev-parse HEAD)" == "$SOURCE" ]] || exit 1
+repo="repos/$GITHUB_REPOSITORY"
+[[ "$(gh api "$repo/commits/main" --jq .sha)" == "$SOURCE" ]] || exit 1
+for workflow in go-ci.yml license-check.yml; do
+  status=$(gh api "$repo/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$SOURCE" --jq '.workflow_runs[0].conclusion')
+  [[ "$status" == success ]] || { echo "Missing successful main $workflow" >&2; exit 1; }
+done
+tags=$(gh api "$repo/git/matching-refs/tags/$VERSION" --jq '.[].ref')
+if grep -Fxq "refs/tags/$VERSION" <<< "$tags"; then
+  echo "Git tag already exists" >&2
+  exit 1
 fi
-run=$(gh api "repos/$GH_REPO/actions/workflows/dev-deploy.yml/runs?event=push&branch=dev&head_sha=$SOURCE&status=success" \
-  --jq '.workflow_runs[0] | select(.id != null) | "\(.id) \(.run_attempt)"')
-[[ -n "$run" ]] || { echo 'No successful deployment' >&2; exit 1; }
-read -r id attempt <<< "$run"
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
-gh run download "$id" -n "deployed-$SOURCE-$attempt" -D "$dir"
-digest=$(cat "$dir/digest")
-[[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 1
-if [[ -n "${TARGET:-}" ]]; then
-  [[ "$ACCEPTANCE" == "验收提交 ${SOURCE}，镜像 boyuanclub/meowpick-backend@$digest 。"* ]] || { echo "PR digest mismatch" >&2; exit 1; }
-fi
-printf '%s\n' "$digest"
+[[ "$(curl -sS -o /dev/null -w '%{http_code}' "https://hub.docker.com/v2/repositories/$IMAGE/tags/$VERSION/")" == 404 ]] || exit 1
+case "${1:-}" in
+  check) exit 0 ;;
+  publish) [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1 ;;
+  *) exit 1 ;;
+esac
+docker buildx imagetools create --prefer-index=false -t "$IMAGE:$VERSION" "$IMAGE@$DIGEST"
+actual=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
+[[ "$actual" == "$DIGEST" ]] || exit 1
+gh release create "$VERSION" --target "$SOURCE" --title "$VERSION" \
+  --notes "Manual Kubernetes upgrade: $IMAGE:$VERSION@$DIGEST (main $SOURCE)"

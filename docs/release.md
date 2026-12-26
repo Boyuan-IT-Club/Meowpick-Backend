@@ -1,22 +1,21 @@
-# 后端发布
+# 后端开发与发布
 
-## 分支与 PR 目标
+## 选择性合并
 
-| 改动 | 从哪里创建分支 | PR 目标 |
-| --- | --- | --- |
-| 功能、修复、依赖更新、文档 | 最新的 `origin/dev` | `dev` |
-| CI 工作流、Dockerfile、部署和发布脚本 | 最新的 `origin/dev` | `dev` |
-| 正式发布 | 用发布脚本从已验收的 `dev` 提交创建 `release/vX.Y.Z` | `main` |
-
-不要直接推送到 `dev` 或 `main`，也不要从工作分支或 `dev` 直接向 `main` 提 PR。日常 PR 必须通过 CI 并解决讨论，作者可自行合并。使用 GitHub CLI 时显式指定目标分支。
+默认分支是 `dev`。从最新 `origin/main` 建立独立功能分支，先向 `dev` 提 PR，验收通过后从同一功能分支向 `main` 提 PR。测试环境可以保留未上线的功能。禁止整条 dev 合入 main、把 dev 合回功能分支或创建发布分支。版本使用 Git 标签记录。
 
 ```sh
-git fetch origin dev
-git switch -c fix/example origin/dev
-# 完成修改、验证并提交后
+git fetch origin dev main
+git switch -c feat/example --no-track origin/main
+# 完成开发、检查并提交
 git push -u origin HEAD
 gh pr create --base dev
 ```
+
+- 合入 dev 选择 **Create a merge commit**，保留功能提交。不要 squash、rebase 或提前删除源分支。
+- 遇到冲突或 GitHub 要求更新测试分支时，不要在功能分支上点 Update branch。另从最新 dev 建立 `integration/example`，合入功能分支并在此处理冲突，通过 PR 合入 dev。这个临时分支只能用于测试。
+- 测试通过后回到原始功能分支，执行 `gh pr create --base main`，写明验收提交、测试环境、操作和结果。若 main 已前进，先将最新 main 合入功能分支，重新走 dev 集成和测试。追加修改也必须重新测试。
+- main 检查会核对同仓分支、最新 main、功能提交在最近成功的 dev 运行中的可达性、是否包含 dev 集成合并提交，以及 PR 合并文件树。CI 不能代替人工验收，尤其要单独验证去掉其他实验功能后的行为。合并 main 时也选择 **Create a merge commit**，保留历史。
 
 ## 开发环境部署与验收
 
@@ -28,20 +27,11 @@ gh pr create --base dev
 
 ## 正式发布
 
-`main` 仍要求发布 PR 和 CI。Eagle233Fake 发起的 PR 无需他人批准，其他作者的 PR 须由 Eagle233Fake 批准最新提交。推送新提交或撤销批准后需重新审核。合并后由 `meowpick` 团队审批发布。
+1. main PR 仍要求 Go、Docker、许可证、来源和负责人检查。Eagle233Fake 发起的 PR 无需其他人批准，其他人的 PR 由 Eagle233Fake 批准最新提交。合入 main 不自动发布。
+2. 等待 main 推送的 Go 和 Docker CI、许可证检查通过。在 Actions → Publish verified main image 选择 main，填写新版本（例如 `v1.2.3`）及完整的 main 提交 SHA。不要预先创建标签。仅最新 main 可构建。
+3. candidate 构建 main 并推送唯一候选标签。在运行摘要中核对 main SHA、版本和镜像摘要。由验收人在隔离环境按摘要拉取候选镜像并验证受影响接口，记录结果。候选镜像未通过验收时拒绝 production 审批。不要用 dev 镜像代替候选镜像。
+4. 审批后重新检查 main、CI 和版本占用情况，按原摘要创建 Docker 版本标签，校验一致后创建同一 main SHA 的 GitHub Release。如 main 已变或任一标签已存在则停止，核对后人工处理，禁止覆盖。集群管理员按 Release 中的摘要手动升级或回滚。发布不会自动修改 Kubernetes。
 
-验收通过后，在已登录 gh 的本地仓库执行（替换示例版本和提交）：
+## 环境
 
-```sh
-bash scripts/create-release.sh v1.2.0 a1b2c3d
-```
-
-脚本从 dev 历史中查找该提交成功部署的记录（最长保留 90 天），创建 release/v1.2.0 和指向 main 的 PR。审核人对照部署记录、镜像摘要和实测结果确认验收。禁止追加提交。若合并结果改变文件树，先在 dev 解决冲突并重新验收。main 使用 squash 合并。若分支已建但 PR 创建失败，请用原分支补建 PR，保留脚本生成的镜像信息。
-
-本仓库的 `release/vX.Y.Z` PR 合入 `main` 后，`closed` 事件触发发布任务，由 `meowpick` 团队成员在 `production` 环境批准后执行。未合并就关闭的 PR 和合入 `dev` 的 PR 不会发布。Release 只复制镜像清单并校验摘要，生成 GitHub Release。集群管理员按发布说明手动升级，回滚时使用上一个已验证的版本和摘要。GitHub Release 表示可部署，不代表已上线。若发布中断且版本标签已存在，先核对摘要，禁止覆盖版本。
-
-## 维护
-
-`development` 仅允许 `dev` 部署。将 `SSH_HOST`、`SSH_USERNAME`、`SSH_PRIVATE_KEY`、`SSH_HOST_KEY` 和 `DEPLOY_PATH` 全部存放在该环境的 Secrets 中。使用专用部署密钥，主机公钥包含类型和 Base64 内容，部署目录填写绝对路径。
-
-`production` 仅允许 `main` 发布镜像。两个环境的部署审批人均为 `meowpick` 团队，部署审批独立于 PR 审核。镜像仓库使用 `DOCKER_HUB_ACCESS_TOKEN`，工作流无需 Kubernetes 凭据。
+development 仅允许 dev，production 仅允许 main，保留团队审批。开发部署凭据只放在 development 环境。构建流程使用 Docker Hub 访问令牌，无需 Kubernetes 凭据。
