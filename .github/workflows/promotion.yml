@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: Test selective promotion
         run: bash scripts/test-promotion.sh
-      - name: Reject dev and branches cut from it
+      - name: Require a feature branch already merged into dev
         if: github.base_ref == 'main'
         env:
           SOURCE: ${{ github.event.pull_request.head.sha }}
