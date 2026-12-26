@@ -48,3 +48,16 @@ reject "$base" "$tested" "$tested"
 reject "$base" "$feature" null
 git checkout -q dev
 reject "$base" "$feature" "$tested"
+# A branch cut from dev carries squashed experiments even without a merge commit.
+git checkout -qb feat/from-dev "$tested~1"
+echo C > c
+git add c
+git commit -qm C
+polluted=$(git rev-parse HEAD)
+git checkout -q dev
+git merge --no-ff -qm integrate-c feat/from-dev
+tested=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/dev "$tested"
+git checkout -q feat/from-dev
+reject "$base" "$polluted" "$tested"
+grep -q "dev 主线提交" "$tmp/output"
