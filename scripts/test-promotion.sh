@@ -21,43 +21,34 @@ cd "$tmp"
 git init -q -b main
 git config user.email test@example.org
 git config user.name Test
-git commit -qm base --allow-empty
-base=$(git rev-parse HEAD)
-git checkout -qb feat/a
-echo A > a
-git add a
-git commit -qm A
-feature=$(git rev-parse HEAD)
-git checkout -qb dev main
-echo B > b
-git add b
-git commit -qm B
-git merge --no-ff -qm integrate feat/a
-tested=$(git rev-parse HEAD)
-git update-ref refs/remotes/origin/dev "$tested"
+commit() { echo "$1" > "$1"; git add "$1"; git commit -qm "$1"; }
+set_dev() { git update-ref refs/remotes/origin/dev dev; }
 reject() {
-  if bash "$check" "$@" >"$tmp/output" 2>&1; then
+  if bash "$check" "$@" > output 2>&1; then
     echo "Unexpected promotion: $*" >&2
     exit 1
   fi
+  grep -q "dev 主线提交" output
 }
-git checkout -q feat/a
-bash "$check" "$base" "$feature" "$tested"
-reject "$base" "$feature" "$base"
-reject "$base" "$tested" "$tested"
-reject "$base" "$feature" null
-git checkout -q dev
-reject "$base" "$feature" "$tested"
-# A branch cut from dev carries squashed experiments even without a merge commit.
-git checkout -qb feat/from-dev "$tested~1"
-echo C > c
-git add c
-git commit -qm C
-polluted=$(git rev-parse HEAD)
-git checkout -q dev
-git merge --no-ff -qm integrate-c feat/from-dev
-tested=$(git rev-parse HEAD)
-git update-ref refs/remotes/origin/dev "$tested"
-git checkout -q feat/from-dev
-reject "$base" "$polluted" "$tested"
-grep -q "dev 主线提交" "$tmp/output"
+commit base
+base=$(git rev-parse HEAD)
+git checkout -qb feat/a
+commit A
+git checkout -qb dev main
+commit squashed-experiment
+set_dev
+# Accepted before and after the feature is integrated into dev.
+bash "$check" "$base" feat/a
+git merge --no-ff -qm integrate feat/a
+set_dev
+bash "$check" "$base" feat/a
+# Rejected: dev itself, and a branch cut from a squashed or merged dev commit.
+reject "$base" dev
+git checkout -qb feat/from-squash dev~1
+commit C
+reject "$base" feat/from-squash
+git checkout -qb feat/from-merge dev
+commit D
+reject "$base" feat/from-merge
+# An unreadable history must fail closed.
+if bash "$check" "$(printf '0%.0s' {1..40})" feat/a > output 2>&1; then exit 1; fi
