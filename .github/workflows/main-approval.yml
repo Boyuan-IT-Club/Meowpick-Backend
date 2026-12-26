@@ -1,0 +1,47 @@
+# Copyright 2025 Boyuan-IT-Club
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Main PR approval
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+permissions:
+  pull-requests: read
+concurrency:
+  group: main-approval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  approval:
+    name: ${{ github.event.pull_request.base.ref == 'main' && 'Main owner approval' || 'Non-release review' }}
+    if: github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const owner = 177706270 // Eagle233Fake
+            const pr = context.payload.pull_request
+            const params = {...context.repo, pull_number: pr.number}
+            const {data: current} = await github.rest.pulls.get(params)
+            if (current.base.ref !== 'main' || current.head.sha !== pr.head.sha || current.state !== 'open')
+              return core.setFailed('Stale pull request event')
+            if (current.user.id === owner) return core.notice('Owner-authored PR')
+            const reviews = await github.paginate(github.rest.pulls.listReviews, {...params, per_page: 100})
+            const decision = reviews.filter(r => r.user?.id === owner &&
+              ['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)).pop()
+            if (decision?.state !== 'APPROVED' || decision.commit_id !== current.head.sha)
+              core.setFailed('Eagle233Fake must approve the latest commit')

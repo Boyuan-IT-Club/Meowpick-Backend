@@ -1,0 +1,128 @@
+# Copyright 2025 Boyuan-IT-Club
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+name: Development
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+env:
+  IMAGE: boyuanclub/meowpick-backend
+jobs:
+  build:
+    if: github.event.created == false && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          username: boyuanclub
+          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:dev-${{ github.sha }}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: development
+    concurrency: meowpick-development
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - name: Update backend image via server Compose
+        timeout-minutes: 10
+        shell: bash
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          LOGIN: ${{ secrets.SSH_USERNAME }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo "Invalid DEPLOY_PATH" >&2; exit 1; }
+          umask 077
+          printf '%s\n' "${KEY:?}" > "$RUNNER_TEMP/key"
+          printf '%s %s\n' "${HOST:?}" "${HOST_KEY:?}" > "$RUNNER_TEMP/hosts"
+          remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+            -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" "${LOGIN:?}@$HOST")
+          "${remote[@]}" "bash -se -- $IMAGE@$DIGEST $DEPLOY_PATH" <<'REMOTE'
+          set -euo pipefail
+          ref=$1
+          cd -- "$2"
+          for file in compose.yaml config.yaml; do
+            [[ -f "$file" && -r "$file" && -s "$file" ]] || {
+              echo "Missing, empty or unreadable $file" >&2
+              exit 1
+            }
+          done
+          [[ ! -L .env && ( ! -e .env || -f .env ) ]]
+          unset IMAGE_DIGEST
+          umask 077
+          tmp=$(mktemp -d .deploy.XXXXXXXX)
+          trap 'rm -f "$tmp/old" "$tmp/new"; rmdir "$tmp"' EXIT
+          if [[ -f .env ]]; then cp .env "$tmp/old"; fi
+          python3 - "$tmp" "${ref##*@}" <<'PYTHON'
+          import pathlib, re, sys
+          directory = pathlib.Path(sys.argv[1])
+          old = directory / "old"
+          data = old.read_bytes() if old.exists() else b""
+          entry = b"IMAGE_DIGEST=" + sys.argv[2].encode()
+          pattern = rb"(?m)^[ \t]*(?:export[ \t]+)?IMAGE_DIGEST[ \t]*=[^\r\n]*"
+          data, count = re.subn(pattern, entry, data)
+          if not count:
+              data += (b"\n" if data and not data.endswith(b"\n") else b"") + entry + b"\n"
+          (directory / "new").write_bytes(data)
+          PYTHON
+          compose=(docker compose -f compose.yaml)
+          staged=("${compose[@]}" --env-file "$tmp/new")
+          [[ "$("${staged[@]}" config --images backend)" == "$ref" ]]
+          "${staged[@]}" pull backend
+          expected=$(docker image inspect -f '{{.Id}}' "$ref")
+          [[ -n "$expected" ]]
+          up=(up -d --no-deps --pull never --wait --wait-timeout 90 backend)
+          # Persist the digest only after the backend is healthy and verified.
+          if "${staged[@]}" "${up[@]}" &&
+             container=$("${staged[@]}" ps -q backend) &&
+             [[ -n "$container" && "$(docker inspect -f '{{.Image}}' "$container")" == "$expected" ]] &&
+             { if [[ -f "$tmp/old" ]]; then cmp -s "$tmp/old" .env; else [[ ! -e .env ]]; fi; } &&
+             mv -T "$tmp/new" .env; then
+            exit 0
+          fi
+          echo 'Backend update failed, digest not saved' >&2
+          if [[ -f .env ]] && "${compose[@]}" config --images backend >/dev/null; then
+            echo 'Restoring backend from server configuration' >&2
+            "${compose[@]}" "${up[@]}"
+          fi
+          exit 1
+          REMOTE
+          echo "$DIGEST" > digest
+          echo "Deployed $GITHUB_SHA as $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployed-${{ github.sha }}-${{ github.run_attempt }}
+          path: digest
+          retention-days: 90

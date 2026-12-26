@@ -184,9 +184,7 @@ make license-check
 
 ### CI 与发布
 
-Pull Request 和推送到 `main` 时，[Go and Docker CI](.github/workflows/go-ci.yml) 会按 `go.mod` 选择 Go 版本，运行无缓存测试、`go vet ./...`、`go build ./...`，并构建 Docker 镜像验证 Dockerfile；该检查不会发布镜像。单独的 [License headers](.github/workflows/license-check.yml) 工作流会检查许可证。
-
-[Docker Build and Push](.github/workflows/docker.yaml) 是独立的发布工作流：符合其路径过滤条件的 `main` 推送会构建并推送镜像，然后执行远程更新；也可以手动触发。提交前请同时检查代码 CI 和发布工作流的结果。
+从最新 main 创建功能分支，先合入 dev 联调，再从原分支向 main 提 PR。不要将整个 dev 合入 main。生产候选镜像从 main 独立构建，验收并经 production 审批后按摘要发布，Kubernetes 仍由管理员手动升级。见[后端发布指南](docs/release.md)。
 
 首次执行生成命令前安装对应 CLI：
 

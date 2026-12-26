@@ -1,0 +1,90 @@
+# Copyright 2025 Boyuan-IT-Club
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+name: Publish verified main image
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version tag, e.g. v1.2.3'
+        required: true
+        type: string
+      commit:
+        description: 'Full SHA of the accepted main commit'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+env:
+  IMAGE: boyuanclub/meowpick-backend
+  VERSION: ${{ inputs.version }}
+  SOURCE: ${{ inputs.commit }}
+concurrency:
+  group: meowpick-main-release
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify main and successful checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release.sh check
+      - uses: docker/login-action@v3
+        with:
+          username: boyuanclub
+          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Record candidate for acceptance
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "Verify $SOURCE → $IMAGE@$DIGEST before approving $VERSION" >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          username: boyuanclub
+          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+      - name: Promote the approved digest without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+        run: bash scripts/release.sh publish
