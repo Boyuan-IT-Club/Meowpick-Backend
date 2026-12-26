@@ -121,7 +121,7 @@ jobs:
           REMOTE
           echo "$DIGEST" > digest
           echo "Deployed $GITHUB_SHA as $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deployed-${{ github.sha }}-${{ github.run_attempt }}
           path: digest
