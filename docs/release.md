@@ -14,8 +14,8 @@ gh pr create --base dev
 
 - 合入 dev 选择 **Create a merge commit**，保留功能提交。不要 squash、rebase 或提前删除源分支。
 - 遇到冲突或 GitHub 要求更新测试分支时，不要在功能分支上点 Update branch。另从最新 dev 建立 `integration/example`，合入功能分支并在此处理冲突，通过 PR 合入 dev。这个临时分支只能用于测试。
-- 测试通过后回到原始功能分支，执行 `gh pr create --base main`，写明验收提交、测试环境、操作和结果。若 main 已前进，先将最新 main 合入功能分支，重新走 dev 集成和测试。追加修改也必须重新测试。
-- main 检查会核对同仓分支、最新 main、功能提交在最近成功的 dev 运行中的可达性、是否包含 dev 主线提交，以及 PR 合并文件树。CI 不能代替人工验收，尤其要单独验证去掉其他实验功能后的行为。合并 main 时也选择 **Create a merge commit**，保留历史。
+- 验收通过后回到原始功能分支，执行 `gh pr create --base main`，写明验收环境、操作和结果。紧急修复同样必须先经过 dev。追加提交后要重新合入 dev。
+- main 检查要求最新提交已合入 dev，并拒绝 dev 本身和从 dev 拉出的分支。它不能证明功能已验收，由提交人和合并人确认。若先开了 main PR，合入 dev 后需重新运行检查。合并 main 时也选择 **Create a merge commit**，保留历史。
 
 ## 开发环境部署与验收
 

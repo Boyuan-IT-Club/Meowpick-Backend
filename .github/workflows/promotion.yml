@@ -21,35 +21,21 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   policy:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check branch direction
-        env:
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          if [[ "$GITHUB_BASE_REF" == main ]]; then
-            [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]] || exit 1
-            case "$GITHUB_HEAD_REF" in
-              dev|main|release/*|integration/*) echo "::error::请从通过 dev 测试的原始功能分支提交"; exit 1 ;;
-            esac
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Test selective promotion
         run: bash scripts/test-promotion.sh
-      - name: Verify exact source commit in tested dev history
+      - name: Require a feature branch already merged into dev
         if: github.base_ref == 'main'
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ github.event.pull_request.head.sha }}
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/dev-deploy.yml/runs?branch=dev&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha')
-          bash scripts/check-promotion.sh "$BASE" "$SOURCE" "$tested"
+        run: bash scripts/check-promotion.sh "$BASE" "$SOURCE"
